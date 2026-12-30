@@ -2,10 +2,15 @@
 chcp 65001 >nul
 cd /d "%~dp0"
 
-set "GIT_EXE=%LOCALAPPDATA%\GitHubDesktop\app-4.0.1\resources\app\git\cmd\git.exe"
+set "GIT_EXE="
+where git.exe >nul 2>nul && for /f "delims=" %%g in ('where git.exe') do if not defined GIT_EXE set "GIT_EXE=%%g"
 
-if not exist "%GIT_EXE%" (
-  echo Git 실행 파일을 찾지 못했습니다. GitHub Desktop 경로를 확인해 주세요.
+if not defined GIT_EXE (
+  for /f "delims=" %%g in ('powershell -NoProfile -Command "$d=Get-ChildItem \"$env:LOCALAPPDATA\GitHubDesktop\" -Directory -Filter \"app-*\" -ErrorAction SilentlyContinue | Sort-Object Name -Descending | ForEach-Object { Join-Path $_.FullName \"resources\app\git\cmd\git.exe\" } | Where-Object { Test-Path $_ } | Select-Object -First 1; if($d){$d}"') do set "GIT_EXE=%%g"
+)
+
+if not defined GIT_EXE (
+  echo Git 실행 파일을 찾지 못했습니다. GitHub Desktop 설치 상태를 확인해 주세요.
   pause
   exit /b 1
 )
@@ -33,7 +38,7 @@ if %errorlevel% equ 0 (
   echo 완료되었습니다! 1~2분 뒤 GitHub Pages에 자동 반영됩니다.
 ) else (
   echo.
-  echo 업로드에 실패했습니다. GitHub Desktop 로그인 상태를 확인해 주세요.
+  echo 업로드에 실패했습니다. GitHub Desktop에서 로그인 또는 1회 업로드를 확인해 주세요.
 )
 
 pause
