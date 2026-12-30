@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>아이온2 성역 본부 조합 자동배정</title>
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body data-sanctuary="muspel">
+  <header class="app-header">
+    <div class="brand">
+      <img src="./icon.svg" alt="앱 아이콘" class="brand-icon" />
+      <div class="brand-text">
+        <div class="brand-title-row">
+          <h1>성역 본부 조합 자동배정</h1>
+          <span class="badge sanctuary-badge" id="headerSanctuaryBadge">무스펠 · 3,200+</span>
+        </div>
+        <p class="brand-sub">아이온2 10인 포스 · 회차 로테이션 · 수동 스왑 · PNG 파티표</p>
+      </div>
+    </div>
+
+    <div class="header-actions">
+      <button type="button" class="btn ghost hidden" id="installAppBtn">📲 앱 설치</button>
+      <button type="button" class="btn" id="sampleBtn">🧪 샘플 10인</button>
+      <button type="button" class="btn accent-outline" id="ocrBtn">📷 스샷 AI 입력</button>
+      <button type="button" class="btn" id="bulkBtn">📋 일괄입력</button>
+      <div class="btn-group">
+        <button type="button" class="btn icon-label" id="exportJsonBtn" title="명단과 설정을 JSON 파일로 저장">💾 백업</button>
+        <button type="button" class="btn icon-label" id="importJsonBtn" title="저장한 JSON 백업 파일 불러오기">📂 복원</button>
+        <input type="file" id="importFileInput" accept=".json,application/json" class="hidden" />
+      </div>
+      <button type="button" class="btn danger" id="resetBtn">↺ 초기화</button>
+      <button type="button" class="btn primary cta" id="generateBtn">⚡ 조합 생성</button>
+    </div>
+  </header>
+
+  <!-- 모바일 / 태블릿 뷰 전환 탭 -->
+  <nav class="mobile-tabs" aria-label="화면 전환">
+    <button type="button" class="mobile-tab active" data-tab="setup">⚙️ 설정 · 참가자 (<span id="mobileMemberCount">0</span>)</button>
+    <button type="button" class="mobile-tab" data-tab="result">⚔️ 배정 결과 (<span id="mobileRoundCount">0</span>회차)</button>
+  </nav>
+
+  <main class="workspace">
+    <!-- 좌측: 설정 & 참가자 관리 -->
+    <section class="pane pane-setup active" id="paneSetup">
+      <!-- STEP 01: 성역 및 로테이션 설정 -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">
+            <span class="step-pill">01</span>
+            <span>성역 및 로테이션 설정</span>
+          </div>
+          <button type="button" class="text-btn" id="toggleRuleBtn">규칙 보기 ▾</button>
+        </div>
+
+        <div class="preset-grid">
+          <button type="button" class="preset-card active" data-sanctuary="muspel">
+            <div class="preset-top">
+              <span class="preset-icon">🔥</span>
+              <span class="preset-name">무스펠</span>
+            </div>
+            <span class="preset-meta">권장 평균 전투력 3,200+ · 10인 포스</span>
+          </button>
+          <button type="button" class="preset-card" data-sanctuary="bitan">
+            <div class="preset-top">
+              <span class="preset-icon">❄️</span>
+              <span class="preset-name">비탄의 설원</span>
+            </div>
+            <span class="preset-meta">권장 평균 전투력 3,500+ · 10인 포스</span>
+          </button>
+        </div>
+
+        <div class="form-grid-2">
+          <label class="field">
+            <span>파티 최소 평균 전투력 컷</span>
+            <input type="number" id="minAvgCp" value="3200" min="0" step="50" />
+          </label>
+          <label class="field">
+            <span>인당 부캐 수 (총 회차)</span>
+            <select id="subCount">
+              <option value="0">본캐만 (1회차)</option>
+              <option value="1">본캐 + 부캐1 (2회차)</option>
+              <option value="2" selected>본캐 + 부캐2 (3회차)</option>
+              <option value="3">본캐 + 부캐3 (4회차)</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="form-grid-2">
+          <label class="field">
+            <span>회차 로테이션 방식</span>
+            <select id="rotationMode">
+              <option value="tier">회차별 동일 등급 (본캐→부캐1→...)</option>
+              <option value="spread">본캐 회차 분산 (매 회차 본캐 섞기)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>1·2파티 편성 전략</span>
+            <select id="partyStrategy">
+              <option value="balance">전투력 균형 (양 파티 평균 맞춤)</option>
+              <option value="stack1">1파티 집중 (본캐·고투력 우선)</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="rule-panel hidden" id="rulePanel">
+          <strong>📌 탑재된 1·2파티 포지션 배정 규칙</strong>
+          <ul>
+            <li><strong>1파티 1번 (메인탱):</strong> 수호성 최우선 배정 (부재 시 검성 → 권성)</li>
+            <li><strong>2파티 1번 (리드/서브탱):</strong> 수호성 → 검성 → 권성 → 살성 순</li>
+            <li><strong>2·3번 (서폿 분산):</strong> 치유성·호법성을 1·2파티에 교차 분산</li>
+            <li><strong>4·5번 (딜러군):</strong> 나머지 인원을 우선 배치, 부족 슬롯은 <code>외부인원</code> 처리</li>
+            <li><strong>역할 슬롯 보호:</strong> 일반 딜러는 4·5번 → 3번 → 빈자리 순으로 채워 슬롯 의미를 유지합니다.</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- STEP 02: 참가자 등록 -->
+      <div class="card member-card-shell">
+        <div class="card-header">
+          <div class="card-title">
+            <span class="step-pill">02</span>
+            <span>참가자 명단 <em class="count-inline">(<span id="memberCount">0</span>/10명)</em></span>
+          </div>
+          <div class="header-mini-actions">
+            <button type="button" class="btn small primary" id="addMemberBtn">+ 참가자</button>
+          </div>
+        </div>
+
+        <div class="roster-stats" id="rosterStats"></div>
+
+        <div class="search-row">
+          <input type="text" id="memberSearch" placeholder="🔎 닉네임, 서버, 직업 검색..." />
+          <button type="button" class="btn small ghost" id="clearSearchBtn">지우기</button>
+        </div>
+
+        <p class="helper-text">
+          <code>홍길동[티아]</code>처럼 입력하면 서버가 자동으로 분리 표기됩니다.
+        </p>
+
+        <div class="member-list" id="memberList"></div>
+      </div>
+    </section>
+
+    <!-- 우측: 배정 결과 -->
+    <section class="pane pane-result" id="paneResult">
+      <div class="card result-shell">
+        <div class="card-header result-top-header">
+          <div class="card-title">
+            <span class="step-pill">03</span>
+            <span>회차별 1·2파티 배정 결과</span>
+          </div>
+          <div class="result-actions">
+            <label class="inline-check" title="디스코드 코드블록(```) 형식으로 복사">
+              <input type="checkbox" id="discordCodeBlock" />
+              <span>디스코드 코드블록</span>
+            </label>
+            <button type="button" class="btn small" id="undoSwapBtn" disabled>↩ 되돌리기</button>
+            <button type="button" class="btn small" id="copyAllBtn">📄 전체 복사</button>
+          </div>
+        </div>
+
+        <!-- 요약 지표 -->
+        <div class="summary-strip" id="summaryStrip"></div>
+
+        <!-- 수동 조정 안내 -->
+        <div class="swap-hint hidden" id="swapHint">
+          <span>💡 같은 회차 내에서 <strong>드래그 앤 드롭</strong> 또는 <strong>슬롯 두 번 클릭</strong>으로 자리를 즉시 교체할 수 있습니다.</span>
+          <span class="swap-selected-label" id="swapSelectedLabel"></span>
+        </div>
+
+        <div id="resultArea" class="result-area">
+          <div class="empty-state">
+            <div class="empty-icon">🛡️</div>
+            <h3>아직 생성된 조합이 없습니다</h3>
+            <p>좌측에서 참가자를 등록하거나 <strong>🧪 샘플 10인</strong>을 채운 뒤<br />상단의 <strong>⚡ 조합 생성</strong> 버튼을 눌러주세요.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 일괄 입력 모달 -->
+  <div class="modal-backdrop" id="bulkModal" role="dialog" aria-modal="true" aria-labelledby="bulkModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="bulkModalTitle">📋 디스코드 신청 양식 일괄 입력</h2>
+        <button type="button" class="btn small ghost" id="closeBulkBtn">✕</button>
+      </div>
+      <p class="modal-desc">
+        한 줄에 한 캐릭터씩 입력하세요. 빈 줄 또는 <code>본캐</code> 키워드로 참가자를 자동 묶습니다.<br />
+        지원 구분자: <code>/</code>, 탭, <code>|</code> · 형식: <code>닉네임[서버] / 직업 / 전투력</code>
+      </p>
+      <div class="modal-toolbar">
+        <button type="button" class="btn small" id="fillBulkExampleBtn">예시 양식 넣기</button>
+        <div class="radio-pills">
+          <label><input type="radio" name="bulkMode" value="replace" checked /> 기존 명단 덮어쓰기</label>
+          <label><input type="radio" name="bulkMode" value="append" /> 기존 명단에 추가</label>
+        </div>
+      </div>
+      <textarea id="bulkText" rows="11" placeholder="홍길동[티아] / 수호성 / 3,520 (본캐)
+길동치유[티아] / 치유성 / 3150 (부캐1)
+길동마도[티아] / 마도성 / 3020 (부캐2)
+
+김철수[이스] / 검성 / 3480 (본캐)
+철수호법[이스] / 호법성 / 3100 (부캐1)"></textarea>
+      <div class="modal-footer">
+        <button type="button" class="btn" id="cancelBulkBtn">취소</button>
+        <button type="button" class="btn primary" id="applyBulkBtn">명단에 반영하기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 인게임 스크린샷 AI 인식 모달 -->
+  <div class="modal-backdrop" id="ocrModal" role="dialog" aria-modal="true" aria-labelledby="ocrModalTitle">
+    <div class="modal modal-wide">
+      <div class="modal-header">
+        <h2 id="ocrModalTitle">📷 인게임 스크린샷 AI 인식 (Gemini Vision)</h2>
+        <button type="button" class="btn small ghost" id="closeOcrBtn">✕</button>
+      </div>
+      <p class="modal-desc">
+        캐릭터 정보창·파티/포스창·레기온 명단 스크린샷을 <strong>업로드 / 드래그 / <code>Ctrl+V</code> 붙여넣기</strong>하면<br />
+        닉네임·서버·직업(아이콘 포함)·전투력을 자동으로 추출해 표로 보여줍니다.
+      </p>
+
+      <div class="ocr-settings-box">
+        <div class="ocr-key-row">
+          <label class="field ocr-key-field">
+            <span>Gemini API 키 (내 브라우저에서만 사용 · 백업 미포함)</span>
+            <div class="password-wrap">
+              <input type="password" id="geminiApiKey" placeholder="AIza..." autocomplete="off" />
+              <button type="button" class="btn small ghost" id="toggleApiKeyBtn">보기</button>
+            </div>
+          </label>
+          <label class="field ocr-model-field">
+            <span>인식 모델</span>
+            <select id="geminiModel">
+              <option value="gemini-4-hydrogen" selected>gemini-4-hydrogen (추천 · 균형)</option>
+              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (초고속)</option>
+              <option value="gemini-4-argon">gemini-4-argon (고정밀)</option>
+            </select>
+          </label>
+        </div>
+        <div class="ocr-settings-meta">
+          <label class="inline-check">
+            <input type="checkbox" id="rememberApiKey" checked />
+            <span>이 기기에 API 키 저장</span>
+          </label>
+          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="api-link">🔑 Google AI Studio에서 API 키 발급 ↗</a>
+        </div>
+      </div>
+
+      <!-- 이미지 드롭존 -->
+      <div class="dropzone" id="ocrDropzone" tabindex="0">
+        <input type="file" id="ocrFileInput" accept="image/*" multiple class="hidden" />
+        <div class="dropzone-inner">
+          <div class="dropzone-icon">🖼️</div>
+          <div class="dropzone-title">스크린샷을 여기로 끌어다 놓거나 클릭해서 선택하세요</div>
+          <div class="dropzone-sub">이 창이 열려 있을 때 <code>Ctrl + V</code>로 캡처 이미지를 바로 붙여넣을 수 있습니다 (여러 장 가능)</div>
+        </div>
+      </div>
+
+      <div class="ocr-thumbs" id="ocrThumbs"></div>
+
+      <div class="ocr-hint-row">
+        <input type="text" id="ocrExtraHint" placeholder="추가 힌트(선택) — 예: 기본 서버는 티아, 1번이 본캐, 왼쪽 직업 아이콘 기준 판별" />
+        <button type="button" class="btn primary cta" id="runOcrBtn">✨ AI로 명단 추출</button>
+      </div>
+
+      <div class="ocr-status hidden" id="ocrStatus"></div>
+
+      <!-- 추출 결과 미리보기 & 수정 표 -->
+      <div class="ocr-results-wrap hidden" id="ocrResultsWrap">
+        <div class="ocr-results-header">
+          <div class="ocr-results-title">
+            <span>추출 결과 확인 및 수정</span>
+            <span class="badge sanctuary-badge" id="ocrRowCountBadge">0명</span>
+          </div>
+          <div class="ocr-results-tools">
+            <button type="button" class="btn small" id="addOcrRowBtn">+ 행 추가</button>
+            <div class="radio-pills">
+              <label><input type="radio" name="ocrApplyMode" value="append" checked /> 기존 명단에 추가</label>
+              <label><input type="radio" name="ocrApplyMode" value="replace" /> 덮어쓰기</label>
+            </div>
+          </div>
+        </div>
+        <div class="ocr-table-scroll">
+          <table class="ocr-table">
+            <thead>
+              <tr>
+                <th style="width:36px;"><input type="checkbox" id="ocrCheckAll" checked title="전체 선택" /></th>
+                <th style="width:58px;">그룹</th>
+                <th style="width:84px;">구분</th>
+                <th>닉네임[서버]</th>
+                <th style="width:102px;">직업</th>
+                <th style="width:88px;">전투력</th>
+                <th style="width:40px;"></th>
+              </tr>
+            </thead>
+            <tbody id="ocrTableBody"></tbody>
+          </table>
+        </div>
+        <p class="ocr-note" id="ocrNotes"></p>
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn" id="clearOcrImagesBtn">이미지 비우기</button>
+        <button type="button" class="btn" id="cancelOcrBtn">닫기</button>
+        <button type="button" class="btn primary" id="applyOcrBtn" disabled>명단에 반영하기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PNG 저장용 숨김 캔버스 -->
+  <canvas id="exportCanvas" class="hidden"></canvas>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

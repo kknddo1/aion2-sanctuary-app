@@ -1,0 +1,19 @@
+{
+  "name": "아이온2 성역 본부 조합 자동배정",
+  "short_name": "성역본부배정",
+  "description": "무스펠 · 비탄의 설원 10인 포스 본부 조합 자동배정, 수동 교체, PNG 파티표 저장 앱",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b0f17",
+  "theme_color": "#111827",
+  "lang": "ko",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
